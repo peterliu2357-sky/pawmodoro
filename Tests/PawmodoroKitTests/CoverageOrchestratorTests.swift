@@ -13,6 +13,7 @@ final class FakeDisplayProvider: DisplayProvider {
 /// can replay a Shoo (a flick off the edge) the way a real window would.
 @MainActor
 final class FakeVisual: CoverageVisual {
+    var fitsDisplay = true
     private(set) var isShown = false
     private(set) var restCompleted = false
     private let onShoo: () -> ShooOutcome
@@ -23,9 +24,9 @@ final class FakeVisual: CoverageVisual {
 
     /// Models a real flick: report the Shoo, and on `.accepted` the Visual
     /// closes itself as part of its fly-off (the orchestrator clears the rest).
-    @discardableResult func flickOffEdge() -> ShooOutcome {
+    @discardableResult func flickOffEdge(finishFlyOff: Bool = true) -> ShooOutcome {
         let outcome = onShoo()
-        if outcome == .accepted { close() }
+        if outcome == .accepted && finishFlyOff { close() }
         return outcome
     }
 }
@@ -88,6 +89,55 @@ final class FakeVisual: CoverageVisual {
         #expect(shown().count == 0)
     }
 
+    @Test(arguments: [1, 2], [true, false])
+    func immediateRestAfterShooGetsFreshCoverage(displayCount: Int, finishFlyOff: Bool) throws {
+        let clock = TestClock()
+        var engine = SessionEngine(restDuration: 600, clock: clock)
+        let displays = FakeDisplayProvider((1...displayCount).map { DisplayID(UInt32($0)) })
+        let (coverage, shown) = makeOrchestrator(displays: displays) { engine.attemptShoo() }
+        engine.startRest()
+        clock.advance(by: 600)
+        coverage.update(covering: true, restCompleted: engine.restCompleted())
+        let previous = shown()
+        let outgoing = try #require(previous.first)
+        #expect(outgoing.flickOffEdge(finishFlyOff: finishFlyOff) == .accepted)
+        #expect(outgoing.isShown == !finishFlyOff)
+
+        // Take a Rest Now before the first Work tick.
+        engine.startRest()
+        coverage.update(covering: true, restCompleted: engine.restCompleted())
+        let fresh = shown()
+        #expect(fresh.count == displayCount)
+        #expect(fresh.allSatisfy { !$0.restCompleted })
+        #expect(previous.allSatisfy { !$0.isShown && $0.restCompleted })
+
+        outgoing.close() // A late animation completion only closes the old Visual.
+        clock.advance(by: 1)
+        coverage.update(covering: true, restCompleted: engine.restCompleted())
+        #expect(engine.restRemaining() == 599)
+        #expect(shown().count == displayCount)
+        #expect(fresh.allSatisfy { $0.isShown && !$0.restCompleted })
+    }
+
+    @Test func retainsFlyingVisualUntilReconciliation() {
+        weak var flying: FakeVisual?
+        let coverage = CoverageOrchestrator(
+            displayProvider: FakeDisplayProvider([DisplayID(1)]),
+            onShoo: { .accepted },
+            makeVisual: { _, shoo in
+                let visual = FakeVisual(onShoo: shoo)
+                flying = visual
+                return visual
+            }
+        )
+        coverage.update(covering: true)
+        flying?.flickOffEdge(finishFlyOff: false)
+        #expect(flying?.isShown == true)
+        flying?.close()
+        coverage.update(covering: false)
+        #expect(flying == nil)
+    }
+
     @Test func snappedBackShooLeavesEveryVisualInPlace() {
         let displays = FakeDisplayProvider([DisplayID(1), DisplayID(2)])
         let (orchestrator, shown) = makeOrchestrator(displays: displays, onShoo: { .snappedBack })
@@ -95,6 +145,27 @@ final class FakeVisual: CoverageVisual {
 
         shown().first?.flickOffEdge()   // an early Shoo, rejected
 
+        #expect(shown().count == 2)
+    }
+
+    @Test func staleInputCannotDismissAReplacementOnTheSameDisplay() {
+        let displays = FakeDisplayProvider([DisplayID(1), DisplayID(2)])
+        var accepted = 0
+        let (coverage, shown) = makeOrchestrator(displays: displays) {
+            accepted += 1
+            return .accepted
+        }
+        coverage.update(covering: true, restCompleted: true)
+        let first = shown()
+        first[0].fitsDisplay = false
+        coverage.displaysChanged()
+        #expect(!first[0].isShown && first[1].isShown)
+        #expect(first[0].flickOffEdge() == .snappedBack)
+        let second = shown()
+        #expect(second[0].flickOffEdge() == .accepted)
+        coverage.update(covering: true, restCompleted: true)
+        #expect(second[1].flickOffEdge() == .snappedBack)
+        #expect(accepted == 1)
         #expect(shown().count == 2)
     }
 

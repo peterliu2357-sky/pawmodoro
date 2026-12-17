@@ -9,8 +9,7 @@ public protocol SettingsPersistence: Sendable {
 }
 
 /// Holds the current `PomodoroSettings`, seeding from persistence on launch and
-/// writing every change straight back. The presentation layer reads `settings`
-/// to drive the UI and to configure the Session Engine before each session.
+/// writing every change straight back and applying it to the Session Engine.
 public final class SettingsStore {
     public private(set) var settings: PomodoroSettings
     private let persistence: SettingsPersistence
@@ -21,9 +20,14 @@ public final class SettingsStore {
         self.settings = persistence.load() ?? .default
     }
 
-    /// Replaces the settings and persists them immediately.
-    public func update(_ settings: PomodoroSettings) {
+    public func makeEngine(clock: Clock) -> SessionEngine {
+        SessionEngine(workDuration: settings.workDuration, restDuration: settings.restDuration, clock: clock)
+    }
+
+    /// Configure future transitions without replacing the current session.
+    public func update(_ settings: PomodoroSettings, engine: inout SessionEngine) {
         self.settings = settings
+        engine.configure(workDuration: settings.workDuration, restDuration: settings.restDuration)
         persistence.save(settings)
     }
 }

@@ -18,11 +18,17 @@ public protocol DisplayProvider: AnyObject {
 /// knowing it is an AppKit window.
 @MainActor
 public protocol CoverageVisual: AnyObject {
+    /// A display may keep its ID when the desktop moves or changes size.
+    var fitsDisplay: Bool { get }
     func show()
     func close()
     /// The Rest's timer has elapsed (or a fresh Rest reset it): switch the
     /// Visual between its sleepy look and its awake, "Shoo me" look.
     func setRestCompleted(_ restCompleted: Bool)
+}
+
+public extension CoverageVisual {
+    var fitsDisplay: Bool { true }
 }
 
 /// Coordinates Coverage across every connected display. During a Rest there is
@@ -36,6 +42,11 @@ public final class CoverageOrchestrator {
     private let makeVisual: (DisplayID, @escaping () -> ShooOutcome) -> CoverageVisual
 
     private var visuals: [DisplayID: CoverageVisual] = [:]
+    // A display ID can be reused after hotplug or an immediate new Rest.
+    private var generations: [DisplayID: UUID] = [:]
+    // The fly-off completion holds its controller weakly. Keep it alive until
+    // reconciliation, but never count it as coverage for another Rest.
+    private var departing: CoverageVisual?
     private var covering = false
     private var restCompleted = false
 
@@ -63,19 +74,32 @@ public final class CoverageOrchestrator {
     /// The set of connected displays changed (a monitor was plugged in or
     /// removed). Re-reconciles so a mid-Rest hotplug adds or removes its cat.
     public func displaysChanged() {
+        for (id, visual) in visuals where !visual.fitsDisplay {
+            generations[id] = nil
+            visual.close()
+            visuals[id] = nil
+        }
         reconcile()
     }
 
     /// Brings the on-screen Visual set in line with `covering` and the current
     /// displays: one Visual per display while covering, none otherwise.
     private func reconcile() {
+        departing?.close()
+        departing = nil
         let wanted = covering ? Set(displayProvider.displays) : []
         for (id, visual) in visuals where !wanted.contains(id) {
+            generations[id] = nil
             visual.close()
             visuals[id] = nil
         }
         for id in wanted where visuals[id] == nil {
-            let visual = makeVisual(id) { [weak self] in self?.shoo(from: id) ?? .snappedBack }
+            let generation = UUID()
+            generations[id] = generation
+            let visual = makeVisual(id) { [weak self] in
+                guard let self, self.generations[id] == generation else { return .snappedBack }
+                return self.shoo(from: id)
+            }
             visuals[id] = visual
             // Seed before showing: a display hotplugged after the Rest's timer
             // elapsed gets an already-awake Visual, never a sleepy flash.
@@ -92,12 +116,10 @@ public final class CoverageOrchestrator {
         let outcome = onShoo()
         if outcome == .accepted {
             covering = false
-            for (other, visual) in visuals where other != id {
-                visual.close()
-                visuals[other] = nil
-            }
-            // The flicked Visual stays referenced so its fly-off can finish; the
-            // next reconcile (now not covering) closes and removes it.
+            generations.removeAll()
+            departing = visuals.removeValue(forKey: id)
+            for visual in visuals.values { visual.close() }
+            visuals.removeAll()
         }
         return outcome
     }

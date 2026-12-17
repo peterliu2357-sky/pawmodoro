@@ -1,10 +1,9 @@
 # Pawmodoro 🐾
 
-A menu-bar focus timer for macOS that actually makes you rest. You work for a set
-time; when it's up, a big sleepy cat — **Dozy** — pounces and covers the screen.
-You can't dismiss her until the rest is over: try to flick her away early and she
-rubber-bands back. When the rest finishes, flick her off a screen edge and a
-fresh work session begins.
+A menu-bar focus timer for macOS. When your focus time ends, Dozy appears on
+each display and keeps you company during a break. Drag her too soon and she
+springs back. Once she raises a paw, click her or flick her off a screen edge
+to start a full focus session.
 
 Pawmodoro never blocks your keyboard or mouse and needs **no special
 permissions** — the rest is enforced by gentle screen coverage, not by trapping
@@ -26,30 +25,32 @@ scripts/install.sh
 
 That builds Pawmodoro, puts it in your **Applications** folder, and launches it.
 Look for the **cat/paw icon in your menu bar** (top-right of the screen) — click
-it and choose **Start**.
+it and choose **Start focus**.
 
 > Prefer to just try it without installing? `swift run Pawmodoro` builds and runs
-> it in place (quit with the menu, or Ctrl-C in the terminal).
+> it in place (quit from Settings, or press Ctrl-C in the terminal).
 
 ## Using it
 
-Click the menu-bar icon for:
+Click the paw to see the countdown. During focus, use **Pause**, **Resume** or
+the square stop button. **Take a break now** starts a full break immediately.
 
-- **Start / Stop** — begin or end the work→rest loop.
-- **Pause / Resume** — freeze the work countdown (rests can't be paused).
-- **Settings…** — set your work and rest lengths, and launch-at-login.
-- **Emergency Shoo** — a global **⌃⌥⌘.** shortcut that ends a rest immediately, so
-  you're never truly stuck (handy for an urgent call).
+Open the sliders to choose session lengths or launch at login. Pick a preset
+or use the steppers for 1–60 minutes of focus and 1–30 minutes of break time.
+Click **Done** to save. Changes apply the next time that phase starts, even if
+you edit them while paused. The back arrow cancels. **Quit Pawmodoro** is here too.
 
-During a rest: drag Dozy and flick her off any screen edge to return to work.
-Too early, and she springs back.
+The break clock counts down on each display. When it says **Break complete**,
+click Dozy, flick her off an edge, or choose **Flick or click to focus**.
+For an urgent interruption, **Emergency Shoo** (⌃⌥⌘.) starts the next focus
+session early. You get three uses per day.
 
 ## Development
 
 - **Run the tests:** `scripts/test.sh` (this machine builds with the Command
   Line Tools, so tests run through this wrapper rather than `swift test`).
 - **Architecture:** pure domain logic lives in the `PawmodoroKit` library
-  (fully unit-tested); the AppKit/SwiftUI presentation lives in `Pawmodoro`.
+  (fully unit-tested); the AppKit presentation lives in `Pawmodoro`.
   See `CONTEXT.md` for the glossary and `docs/adr/` for key decisions.
 - **Packaging a signed, notarized release for distribution:** see
   `packaging/README.md` (needs an Apple Developer account — not required just to

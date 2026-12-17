@@ -36,6 +36,9 @@ public struct SessionEngine: Sendable {
     private let clock: Clock
     private let calendar: Calendar
     public private(set) var state: SessionState
+    /// Duration at entry, including while paused. A settings edit changes only
+    /// the next phase, never the denominator of a running progress ring.
+    public private(set) var phaseDuration: TimeInterval = 0
 
     // The day (start-of-day) the last Emergency Shoo was consumed in, and how
     // many that day has consumed. A day change simply makes both stale.
@@ -65,6 +68,7 @@ public struct SessionEngine: Sendable {
 
     /// Begins a fresh Work Session of the full configured duration.
     public mutating func start() {
+        phaseDuration = workDuration
         state = .working(endsAt: clock.now + workDuration)
     }
 
@@ -74,6 +78,7 @@ public struct SessionEngine: Sendable {
     /// user is already serving out from under them.
     public mutating func startRest() {
         guard !isResting else { return }
+        phaseDuration = restDuration
         state = .resting(endsAt: clock.now + restDuration)
     }
 
@@ -88,7 +93,7 @@ public struct SessionEngine: Sendable {
     public mutating func poll() {
         guard case let .working(endsAt) = state else { return }
         if clock.now >= endsAt {
-            state = .resting(endsAt: clock.now + restDuration)
+            startRest()
         }
     }
 
@@ -109,6 +114,7 @@ public struct SessionEngine: Sendable {
 
     /// Ends the loop entirely and returns to Idle, from any state.
     public mutating func stop() {
+        phaseDuration = 0
         state = .idle
     }
 

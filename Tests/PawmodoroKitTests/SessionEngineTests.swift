@@ -11,6 +11,29 @@ final class TestClock: Clock, @unchecked Sendable {
 }
 
 @Suite struct SessionEngineTests {
+    @Test func progressUsesTheOriginalDurationThroughPauseAndSettingsEdits() {
+        let clock = TestClock()
+        var engine = SessionEngine(clock: clock)
+        engine.start()
+        clock.advance(by: 300)
+        engine.pause()
+        engine.configure(workDuration: 900, restDuration: 180)
+        clock.advance(by: 120)
+        engine.resume()
+        #expect(engine.remaining() == 1200)
+        #expect(engine.phaseDuration == 1500)
+        clock.advance(by: 1200)
+        engine.poll()
+        engine.configure(workDuration: 2700, restDuration: 600)
+        #expect(engine.phaseDuration == 180)
+        clock.advance(by: 180)
+        #expect(engine.attemptShoo() == .accepted)
+        #expect(engine.remaining() == 2700)
+        #expect(engine.phaseDuration == 2700)
+        engine.startRest()
+        #expect(engine.phaseDuration == 600)
+    }
+
     @Test func startBeginsWorkSessionWithFullRemaining() {
         let clock = TestClock()
         var engine = SessionEngine(workDuration: 25 * 60, clock: clock)
